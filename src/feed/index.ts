@@ -47,6 +47,6 @@ export const APP_OG_IMAGE_QUERY_OPTIONS: PhotoQueryOptions = {
 
 export const PROGRAMMATIC_QUERY_OPTIONS: PhotoQueryOptions = {
   ...FEED_BASE_QUERY_OPTIONS,
-  sortBy: 'createdAt',
+  sortBy: 'takenAt',
   limit: FEED_PHOTO_REQUEST_LIMIT,
 };

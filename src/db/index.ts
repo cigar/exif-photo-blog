@@ -208,7 +208,7 @@ export const getOrderByFromOptions = (options: PhotoQueryOptions) => {
   } = options;
 
   if (options.albumSortOrder) {
-    return 'ORDER BY ap.sort_order ASC, p.created_at DESC, p.id ASC';
+    return 'ORDER BY ap.sort_order ASC, p.taken_at ASC, p.id ASC';
   }
 
   switch (sortBy) {

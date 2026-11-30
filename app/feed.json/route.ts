@@ -21,21 +21,27 @@ export async function OPTIONS() {
 }
 
 const decodeCursor = (cursor?: string): {
-  createdAt: string
-  id: string
+  takenAt?: string
+  createdAt?: string
+  id?: string
   offset?: number
 } | null => {
   if (!cursor) return null;
   try {
     const json = Buffer.from(cursor, 'base64').toString('utf8');
-    return JSON.parse(json) as { createdAt: string, id: string };
+    return JSON.parse(json) as {
+      takenAt?: string
+      createdAt?: string
+      id?: string
+      offset?: number
+    };
   } catch (e) {
     return null;
   }
 };
 
-const encodeCursor = (createdAt: string, id: string, offset: number) =>
-  Buffer.from(JSON.stringify({ createdAt, id, offset })).toString('base64');
+const encodeCursor = (takenAt: string, id: string, offset: number) =>
+  Buffer.from(JSON.stringify({ takenAt, id, offset })).toString('base64');
 
 export async function GET(req: Request) {
   if (!SITE_FEEDS_ENABLED) {
@@ -77,20 +83,25 @@ export async function GET(req: Request) {
     return Response.json({ error: 'Malformed cursor' }, { status: 400, headers: CORS_HEADERS });
   }
   if (decodedCursor) {
-    const decodedOffset = Number((decodedCursor as any).offset);
+    const decodedOffset = Number(decodedCursor.offset);
     if (album) {
       if (!Number.isInteger(decodedOffset) || decodedOffset < 0) {
         return Response.json({ error: 'Malformed cursor' }, { status: 400, headers: CORS_HEADERS });
       }
       baseOptions.offset = decodedOffset;
     } else {
-      if (!decodedCursor.createdAt || !decodedCursor.id ||
+      const hasValidKey = Boolean(decodedCursor.takenAt || decodedCursor.createdAt) && Boolean(decodedCursor.id);
+      if (!hasValidKey ||
         (decodedCursor.offset !== undefined &&
           (!Number.isInteger(decodedOffset) || decodedOffset < 0))) {
         return Response.json({ error: 'Malformed cursor' }, { status: 400, headers: CORS_HEADERS });
       }
-      baseOptions.createdBefore = new Date(decodedCursor.createdAt);
-      baseOptions.idBefore = decodedCursor.id;
+      if (Number.isInteger(decodedOffset) && decodedOffset >= 0) {
+        baseOptions.offset = decodedOffset;
+      } else if (decodedCursor.createdAt) {
+        baseOptions.createdBefore = new Date(decodedCursor.createdAt);
+        baseOptions.idBefore = decodedCursor.id;
+      }
     }
   } else if (requestedOffset !== undefined) {
     // Priority 2: offset-based
@@ -115,11 +126,12 @@ export async function GET(req: Request) {
 
   if (hasMore) {
     const last = photos[photos.length - 1];
-    // createdAt here is a Date object in Photo; ensure ISO string
-    const createdAtStr = (last.createdAt instanceof Date) ? last.createdAt.toISOString() : String(last.createdAt);
+    const takenAtStr = (last.takenAt instanceof Date)
+      ? last.takenAt.toISOString()
+      : String(last.takenAt ?? last.createdAt);
     nextCursor = album
       ? Buffer.from(JSON.stringify({ offset: (baseOptions.offset ?? 0) + photos.length })).toString('base64')
-      : encodeCursor(createdAtStr, last.id, currentOffset + photos.length);
+      : encodeCursor(takenAtStr, last.id, currentOffset + photos.length);
   }
 
   // Append metadata

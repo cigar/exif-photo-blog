@@ -77,7 +77,7 @@ export async function GET(request: Request) {
     LEFT JOIN photos p ON p.id = ap.photo_id AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
     WHERE a.parent_album_id IS NULL
     GROUP BY a.id
-    ORDER BY a.sort_order ASC, a.title ASC, a.slug ASC
+    ORDER BY MAX(p.taken_at) DESC NULLS LAST, a.sort_order ASC, a.title ASC, a.slug ASC
   `;
   const publicAlbums = rows.filter(row => Number(row.photo_count) > 0);
   const collections = [];

@@ -5,8 +5,10 @@ import {
   deleteAlbum,
   getAlbumFromSlug,
   getAlbumFromId,
+  getAlbumsWithMeta,
   albumHasChildren,
   insertAlbum,
+  reorderChildAlbums,
   updateAlbum,
 } from './query';
 import { revalidateAllKeysAndPaths } from '@/cache';
@@ -17,6 +19,7 @@ import { Album } from '.';
 import { getPhotosCached, getPhotosMetaCached } from '@/photo/cache';
 import { titleForPhoto } from '@/photo';
 import { sql } from '@/platforms/postgres';
+import { getMentionContent } from '@/mention/server';
 
 const validateAlbumParent = async (albumId: string, parentId?: string | null) => {
   if (!parentId) return undefined;
@@ -41,6 +44,34 @@ export const updateAlbumAction = async (formData: FormData) =>
     await updateAlbum(album);
     revalidateAllKeysAndPaths();
   });
+
+export const getAlbumDescriptionPreviewAction = async (description: string) =>
+  runAuthenticatedAdminServerAction(() => getMentionContent(description));
+
+export const reorderChildAlbumsAction = async (
+  parentId: string,
+  orderedAlbumIds: string[],
+  _formData: FormData,
+) => runAuthenticatedAdminServerAction(async () => {
+  const parent = await getAlbumFromId(parentId);
+  if (!parent || parent.parentAlbumId) return;
+
+  const albums = await getAlbumsWithMeta();
+  const currentIds = albums
+    .filter(({ album }) => album.parentAlbumId === parentId)
+    .map(({ album }) => album.id);
+  const requested = new Set(orderedAlbumIds);
+  if (
+    requested.size !== orderedAlbumIds.length ||
+    currentIds.length !== orderedAlbumIds.length ||
+    currentIds.some(id => !requested.has(id))
+  ) {
+    return;
+  }
+
+  await reorderChildAlbums(parentId, orderedAlbumIds);
+  revalidateAllKeysAndPaths();
+});
 
 export const createAlbumAction = async (formData: FormData) =>
   runAuthenticatedAdminServerAction(async () => {

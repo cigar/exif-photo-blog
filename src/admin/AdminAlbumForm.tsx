@@ -16,6 +16,11 @@ import { convertPlaceToAutocomplete, Place } from '@/place';
 import deepEqual from 'fast-deep-equal/es6/react';
 import { useRouter } from 'next/navigation';
 import AlbumCoverPhotoSelect from '@/album/AlbumCoverPhotoSelect';
+import RichTextEditor from '@/components/rich-text/RichTextEditor';
+import MentionHtml from '@/mention/MentionHtml';
+import { Albums } from '@/album';
+import { Tags } from '@/tag';
+import { getAlbumDescriptionPreviewAction } from '@/album/actions';
 
 export default function AdminAlbumForm({
   album = {
@@ -32,6 +37,8 @@ export default function AdminAlbumForm({
   publicPhotoCount = 0,
   publicAlbumCount = 0,
   canChangeParent = true,
+  mentionAlbums = [],
+  mentionTags = [],
 }: {
   album?: Album
   hasLocationServices?: boolean
@@ -43,6 +50,8 @@ export default function AdminAlbumForm({
   publicPhotoCount?: number
   publicAlbumCount?: number
   canChangeParent?: boolean
+  mentionAlbums?: Albums
+  mentionTags?: Tags
 }) {
   const { invalidateSwr } = useAppState();
   const router = useRouter();
@@ -84,6 +93,7 @@ export default function AdminAlbumForm({
       className="max-w-[38rem] space-y-4"
     >
       {ALBUM_FORM_META
+        .filter(({ key }) => key !== 'description')
         .map(({ key, label, type, readOnly }) => (
           <FieldsetWithStatus
             key={key}
@@ -107,6 +117,19 @@ export default function AdminAlbumForm({
             error={key === 'title' ? formError : undefined}
             className={clsx(key === 'description' && '[&_textarea]:h-36')}
           />))}
+      <RichTextEditor
+        id="description"
+        label="Description"
+        value={albumForm.description ?? ''}
+        placeholder="Write the story for this collection or day. Type @ to reference a photo, album, or tag."
+        onChange={description => setAlbumForm(form => ({ ...form, description }))}
+        mentionAlbums={mentionAlbums}
+        mentionTags={mentionTags}
+        getPreview={async description => {
+          const content = await getAlbumDescriptionPreviewAction(description);
+          return <MentionHtml content={content} />;
+        }}
+      />
       <div className="space-y-2">
         <label htmlFor="parentAlbumId" className="block text-sm font-medium">
           Parent collection

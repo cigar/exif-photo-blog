@@ -6,6 +6,12 @@ import { PROGRAMMATIC_QUERY_OPTIONS } from '@/feed';
 import { absolutePathForPhoto, absolutePathForAlbum } from '@/app/path';
 import { convertOklchToCss } from '@/photo/color/client';
 import { ensureAlbumCollectionSchema } from '@/album/query';
+import { safelyParseFormattedHtml } from '@/utility/html';
+
+const publicDescriptionHtml = (description?: string | null) =>
+  safelyParseFormattedHtml(description ?? '')
+    .replace(/href=(['"])\/album\//g, `href=$1https://photos.cigatang.space/album/`)
+    .replace(/target=(['"])_blank\1/g, 'target="_blank" rel="noopener noreferrer"');
 
 export const revalidate = 300;
 const CORS_HEADERS = {
@@ -42,7 +48,11 @@ const photoCover = (photo: any) => ({
 const coverFor = async (album: any) => {
   const options = { ...PROGRAMMATIC_QUERY_OPTIONS, album, albumSortOrder: true, limit: 1 };
   const specified = album.coverPhotoId
-    ? await getPhotosCached({ ...options, photoIds: [album.coverPhotoId] }).catch(() => [])
+    ? await getPhotosCached({
+      ...PROGRAMMATIC_QUERY_OPTIONS,
+      photoIds: [album.coverPhotoId],
+      limit: 1,
+    }).catch(() => [])
     : [];
   const photo = specified[0] ?? (await getPhotosCached(options).catch(() => []))[0];
   return photo ? photoCover(photo) : null;
@@ -87,7 +97,8 @@ export async function GET(request: Request) {
       const cover = await coverFor(album);
       return {
         id: child.id, slug: child.slug, title: child.title, subhead: child.subhead,
-        description: child.description, location: child.location, photoCount: Number(child.photo_count),
+        description: child.description, descriptionHtml: publicDescriptionHtml(child.description),
+        location: child.location, photoCount: Number(child.photo_count),
         sortOrder: Number(child.sort_order), url: absolutePathForAlbum(child.slug),
         dateRange: child.date_start && child.date_end ? { start: String(child.date_start).slice(0, 10), end: String(child.date_end).slice(0, 10) } : null,
         cover,
@@ -106,11 +117,12 @@ export async function GET(request: Request) {
     const firstChild = children[0];
     collections.push({
       id: parent.id, slug: parent.slug, title: parent.title, subhead: parent.subhead,
-      description: parent.description, location: parent.location,
+      description: parent.description, descriptionHtml: publicDescriptionHtml(parent.description),
+      location: parent.location,
       photoCount: Number(aggregate.photo_count), durationDays: parent.duration_days,
       distanceKm: parent.distance_km === null ? null : Number(parent.distance_km), sortOrder: Number(parent.sort_order),
       dateRange: aggregate.date_start && aggregate.date_end ? { start: String(aggregate.date_start).slice(0, 10), end: String(aggregate.date_end).slice(0, 10) } : null,
-      cover: firstChild?.cover ?? await coverFor({ ...parent, coverPhotoId: parent.cover_photo_id }), albums: children,
+      cover: await coverFor({ ...parent, coverPhotoId: parent.cover_photo_id }) ?? firstChild?.cover, albums: children,
     });
   }
   const hasMore = publicAlbums.length > offset + limit;

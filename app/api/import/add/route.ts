@@ -12,6 +12,7 @@ import {
   generateLocalPostgresString,
 } from '@/utility/date';
 import { z } from 'zod';
+import { getAlbumFromId } from '@/album/query';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -21,6 +22,8 @@ const schema = z.object({
   title: z.string().optional(),
   visibility: z.enum(VISIBILITY_VALUES).default('private'),
   tags: z.string().optional(),
+  albumIds: z.array(z.string().uuid()).max(5).default([]),
+  skipAiGeneration: z.boolean().default(false),
 });
 
 export async function POST(request: Request) {
@@ -47,7 +50,14 @@ export async function POST(request: Request) {
     return new Response('Invalid photo', { status: 400 });
   }
 
-  const { uploadUrl, title, visibility, tags } = result.data;
+  const {
+    uploadUrl,
+    title,
+    visibility,
+    tags,
+    albumIds,
+    skipAiGeneration,
+  } = result.data;
   const baseUrl = baseUrlForStorage(CURRENT_STORAGE);
   if (!baseUrl || !uploadUrl.startsWith(`${baseUrl}/`)) {
     return new Response('Invalid upload URL', { status: 400 });
@@ -62,12 +72,19 @@ export async function POST(request: Request) {
     return new Response('Invalid upload URL', { status: 400 });
   }
 
+  const albums = await Promise.all(albumIds.map(getAlbumFromId));
+  if (albums.some(album => !album)) {
+    return new Response('Unknown album', { status: 400 });
+  }
+
   const { hidden, excludeFromFeeds } =
     updateFormDataWithVisibility({}, visibility);
   const photo = await addUpload({
     url: uploadUrl,
     title,
     tags,
+    albumIds,
+    skipAiGeneration,
     hidden,
     excludeFromFeeds,
     takenAtLocal: generateLocalPostgresString(),

@@ -838,6 +838,44 @@ export const regeneratePhotoVariantsAction = async (photoId: string) =>
     return { success: true };
   });
 
+export const regeneratePublicPhotoVariantsBatchAction = async (
+  requestedOffset: number,
+  requestedBatchSize: number,
+) => runAuthenticatedAdminServerAction(async () => {
+  const offset = Number.isInteger(requestedOffset)
+    ? Math.max(0, requestedOffset)
+    : 0;
+  const batchSize = Number.isInteger(requestedBatchSize)
+    ? Math.min(6, Math.max(1, requestedBatchSize))
+    : 6;
+  const options = {
+    hidden: 'exclude',
+    excludeFromFeeds: true,
+    sortBy: 'createdAt',
+  } as const;
+  const photos = await getPhotos({ ...options, limit: batchSize, offset });
+
+  const failedIds: string[] = [];
+  for (let index = 0; index < photos.length; index += 3) {
+    const chunk = photos.slice(index, index + 3);
+    const outcomes = await Promise.all(chunk.map(async photo => {
+      try {
+        await storeOptimizedPhotosForUrl(photo.url, undefined, true);
+        await touchPhotoUpdatedAt(photo.id);
+        return true;
+      } catch {
+        return false;
+      }
+    }));
+    outcomes.forEach((success, chunkIndex) => {
+      if (!success) failedIds.push(chunk[chunkIndex].id);
+    });
+  }
+
+  if (photos.length > 0) revalidateAllKeysAndPaths();
+  return { offset, processed: photos.length, failedIds };
+});
+
 // Public/Private actions
 
 export const getPhotosAction = async (

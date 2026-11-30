@@ -37,6 +37,27 @@ of 4.5 MB: a presigned PUT for S3, R2, or MinIO, or for Vercel Blob a
 to storage. Existing photo processing limits still apply.
 Uploads are not idempotent: use `list` before retrying an uncertain upload.
 
+## Collection import
+
+The collection importer signs in once, upserts a top-level collection and its
+ordered chapter albums, then uploads every curated file through the same EXIF
+and image-variant pipeline used by the admin uploader. A local state file makes
+completed uploads resumable.
+
+```sh
+node scripts/photo-collection-import.mjs \
+  --base https://photos.example.com \
+  --manifest /path/to/selection.json \
+  --source /path/to/photos \
+  --visibility default \
+  --state /tmp/photo-collection-import-state.json
+```
+
+The manifest contains `collection`, optional `prologue`/`epilogue`, and
+`chapters`. Every section needs a stable `slug`, a `title`, and a `files`
+array. `collection.coverFile` may name one selected file to use as the public
+collection hero after all photos have uploaded.
+
 Sign-in uses the standard Auth.js credentials flow: `GET /api/auth/csrf`, then
 `POST /api/auth/callback/credentials` with `csrfToken`, `email`, and `password`.
 Wrong credentials produce no session cookie and the script exits with an error.

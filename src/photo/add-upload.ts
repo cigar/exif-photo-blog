@@ -33,6 +33,7 @@ export const addUpload = async ({
   onStreamUpdate,
   onFinish,
   shouldRevalidateAllKeysAndPaths,
+  skipAiGeneration = false,
 }:{
   url: string
   title?: string
@@ -44,6 +45,7 @@ export const addUpload = async ({
   takenAtLocal: string
   takenAtNaiveLocal: string
   uniqueTags?: Tags
+  skipAiGeneration?: boolean
   onStreamUpdate?: (
     statusMessage: string,
     status?: UrlAddStatus['status'],
@@ -59,12 +61,12 @@ export const addUpload = async ({
   } = await extractImageDataFromBlobPath(url, {
     includeInitialPhotoFields: true,
     generateBlurData: BLUR_ENABLED,
-    generateResizedImage: AI_CONTENT_GENERATION_ENABLED,
+    generateResizedImage: AI_CONTENT_GENERATION_ENABLED && !skipAiGeneration,
     lookupLocation: AUTO_GENERATE_LOCATIONS,
   });
 
   if (formDataFromExif) {
-    if (AI_CONTENT_GENERATION_ENABLED) {
+    if (AI_CONTENT_GENERATION_ENABLED && !skipAiGeneration) {
       onStreamUpdate?.('Generating AI text');
     }
 
@@ -82,7 +84,7 @@ export const addUpload = async ({
     } = await generateAiImageQueries({
       imageBase64: imageResizedBase64,
       textFieldsToGenerate: getAiTextFieldsToGenerate(
-        AI_TEXT_AUTO_GENERATED_FIELDS,
+        skipAiGeneration ? [] : AI_TEXT_AUTO_GENERATED_FIELDS,
         Boolean(title),
         Boolean(caption),
         Boolean(tags),

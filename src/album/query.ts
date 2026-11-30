@@ -55,6 +55,47 @@ export const insertAlbum = (album: Omit<Album, 'id'>) =>
   `.then(({ rows }) => rows[0]?.id as string)
   , 'insertAlbum');
 
+export const upsertAlbumForImport = (
+  album: Omit<Album, 'id'>,
+) => safelyQuery(() => sql<{ id: string }>`
+  INSERT INTO albums (
+    title,
+    slug,
+    subhead,
+    description,
+    location,
+    parent_album_id,
+    sort_order,
+    cover_photo_id,
+    duration_days,
+    distance_km
+  ) VALUES (
+    ${album.title},
+    ${album.slug},
+    ${album.subhead},
+    ${album.description},
+    ${album.location ? JSON.stringify(album.location) : null},
+    ${album.parentAlbumId ?? null},
+    ${album.sortOrder ?? 0},
+    ${album.coverPhotoId ?? null},
+    ${album.durationDays ?? null},
+    ${album.distanceKm ?? null}
+  )
+  ON CONFLICT (slug) DO UPDATE SET
+    title=EXCLUDED.title,
+    subhead=EXCLUDED.subhead,
+    description=EXCLUDED.description,
+    location=EXCLUDED.location,
+    parent_album_id=EXCLUDED.parent_album_id,
+    sort_order=EXCLUDED.sort_order,
+    cover_photo_id=COALESCE(EXCLUDED.cover_photo_id, albums.cover_photo_id),
+    duration_days=EXCLUDED.duration_days,
+    distance_km=EXCLUDED.distance_km,
+    updated_at=CURRENT_TIMESTAMP
+  RETURNING id
+`.then(({ rows }) => rows[0]?.id)
+, 'upsertAlbumForImport');
+
 export const updateAlbum = (album: Album) =>
   safelyQuery(() => sql`
     UPDATE albums SET
@@ -91,6 +132,26 @@ export const albumHasChildren = (id: string) =>
     SELECT EXISTS(SELECT 1 FROM albums WHERE parent_album_id=${id}) AS has_children
   `.then(({ rows }) => Boolean(rows[0]?.has_children))
   , 'albumHasChildren');
+
+export const reorderChildAlbums = (parentId: string, albumIds: string[]) =>
+  safelyQuery(() => {
+    const values: (string | number)[] = [parentId];
+    const cases = albumIds.map((id, index) => {
+      values.push(id, (index + 1) * 10);
+      const idParam = values.length - 1;
+      const orderParam = values.length;
+      return `WHEN id=$${idParam} THEN $${orderParam}`;
+    });
+    const idsArray = `{${albumIds.join(',')}}`;
+    values.push(idsArray);
+    const idsParam = values.length;
+    return query(`
+      UPDATE albums
+      SET sort_order=CASE ${cases.join(' ')} ELSE sort_order END,
+          updated_at=CURRENT_TIMESTAMP
+      WHERE parent_album_id=$1 AND id=ANY($${idsParam}::uuid[])
+    `, values);
+  }, 'reorderChildAlbums');
 
 export const getPublicAlbumSummary = (id: string) =>
   safelyQuery(() => sql`

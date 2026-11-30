@@ -17,6 +17,7 @@ import ResponsiveText from '@/components/primitives/ResponsiveText';
 import { useAppText } from '@/i18n/state/client';
 import SyncColorButton from '@/photo/color/SyncColorButton';
 import AdminPage from './AdminPage';
+import RegeneratePublicPhotoVariantsButton from './RegeneratePublicPhotoVariantsButton';
 
 export default function AdminPhotosClient({
   photos,
@@ -54,6 +55,7 @@ export default function AdminPhotosClient({
       )}
       hideTitle={isUploading}
       accessory={<>
+        {!isUploading && <RegeneratePublicPhotoVariantsButton />}
         {debugColorData && !isUploading &&
           <SyncColorButton />}
         {photosCountNeedsSync > 0 && !isUploading &&

@@ -80,7 +80,7 @@ export async function POST(request: Request) {
   }
 
   const conflictingChapter = existing.slice(1).find(album =>
-    album && album.parentAlbumId !== collectionId);
+    album && album.parentAlbumId && album.parentAlbumId !== collectionId);
   if (conflictingChapter) {
     const message = 'Chapter slug already belongs to another collection: ' +
       conflictingChapter.slug;

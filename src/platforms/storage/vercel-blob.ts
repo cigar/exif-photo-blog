@@ -41,9 +41,13 @@ export const vercelBlobUploadFromClient = async (
 export const vercelBlobPut = (
   file: Buffer,
   fileName: string,
-  allowOverwrite = false,
+  allowOverwrite = true,
 ): Promise<string> =>
-  put(fileName, file, { access: 'public', allowOverwrite })
+  put(fileName, file, {
+    access: 'public',
+    // Optimized regenerations (and similar) rewrite the same filenames
+    allowOverwrite,
+  })
     .then(({ url }) => url);
 
 export const vercelBlobCopy = (

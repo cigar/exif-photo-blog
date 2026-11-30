@@ -18,7 +18,7 @@ import {
 export const storeOptimizedPhotosForUrl = async (
   url: string,
   _fileBytes?: ArrayBuffer,
-  allowOverwrite = false,
+  allowOverwrite = true,
 ) => {
   const fileBytes = _fileBytes
     ? _fileBytes

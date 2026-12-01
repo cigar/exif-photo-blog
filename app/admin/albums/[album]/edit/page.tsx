@@ -114,6 +114,8 @@ export default async function AlbumPageEdit({
           <AlbumCollectionOrganizer
             parentId={album.id}
             parentTitle={album.title}
+            sourceTag={album.sourceTag}
+            availableTags={tags.map(({ tag, count }) => ({ tag, count }))}
             chapters={chapters}
           />
         )}

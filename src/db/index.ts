@@ -53,7 +53,7 @@ export const areOptionsSensitive = (options: PhotoQueryOptions) =>
   options.hidden !== undefined && options.hidden !== 'exclude';
 
 export const getJoinsFromOptions = (options: PhotoQueryOptions) =>
-  options.album
+  options.album && !options.album.sourceTag?.trim()
     ? 'JOIN album_photo ap ON ap.photo_id = p.id'
     : undefined;
 
@@ -153,8 +153,16 @@ export const getWheresFromOptions = (
     wheresValues.push(parameterize(lens.model));
   }
   if (album) {
-    wheres.push(`album_id=$${valuesIndex++}`);
-    wheresValues.push(album.id);
+    const sourceTag = album.sourceTag?.trim().toLowerCase();
+    if (sourceTag) {
+      wheres.push(
+        `($${valuesIndex++}=ANY(p.tags) OR EXISTS (SELECT 1 FROM album_photo ap_match WHERE ap_match.photo_id=p.id AND ap_match.album_id=$${valuesIndex++}))`,
+      );
+      wheresValues.push(sourceTag, album.id);
+    } else {
+      wheres.push(`album_id=$${valuesIndex++}`);
+      wheresValues.push(album.id);
+    }
   }
   if (tag) {
     wheres.push(`$${valuesIndex++}=ANY(tags)`);
@@ -208,7 +216,9 @@ export const getOrderByFromOptions = (options: PhotoQueryOptions) => {
   } = options;
 
   if (options.albumSortOrder) {
-    return 'ORDER BY ap.sort_order ASC, p.taken_at ASC, p.id ASC';
+    return options.album?.sourceTag?.trim()
+      ? 'ORDER BY p.taken_at ASC, p.id ASC'
+      : 'ORDER BY ap.sort_order ASC, p.taken_at ASC, p.id ASC';
   }
 
   switch (sortBy) {

@@ -154,6 +154,35 @@ export default function AdminAlbumForm({
           ))}
         </select>
       </div>
+      <div className="space-y-2">
+        <label htmlFor="sourceTag" className="block text-sm font-medium">
+          Source tag (auto-include photos)
+        </label>
+        <input
+          id="sourceTag"
+          name="sourceTag"
+          type="text"
+          list="album-source-tag-options"
+          className="w-full"
+          placeholder="Optional tag, e.g. g318 or kyoto"
+          value={albumForm.sourceTag ?? ''}
+          onChange={event => {
+            setFormError('');
+            setAlbumForm(form => ({
+              ...form,
+              sourceTag: event.target.value || null,
+            }));
+          }}
+        />
+        <datalist id="album-source-tag-options">
+          {mentionTags.map(({ tag, count }) => (
+            <option key={tag} value={tag}>{`${tag} (${count})`}</option>
+          ))}
+        </datalist>
+        <p className="text-xs text-dim">
+          Standalone albums automatically include public photos with this tag. Multi-chapter collections can also sync photos into dated day chapters from this tag below.
+        </p>
+      </div>
       {!canChangeParent && <p className="text-sm text-dim">
         This collection already has child albums, so it must stay at the top level.
       </p>}

@@ -1,7 +1,7 @@
 import { safelyQuery } from '@/db/query';
 import { query, sql } from '@/platforms/postgres';
 import { generateManyToManyValues } from '@/db';
-import { Album, Albums, parseAlbumFromDb } from '.';
+import { Album, Albums, normalizeSourceTag, parseAlbumFromDb } from '.';
 
 export const createAlbumsTable = () =>
   sql`
@@ -17,6 +17,7 @@ export const createAlbumsTable = () =>
       cover_photo_id VARCHAR(8) REFERENCES photos(id) ON DELETE SET NULL,
       duration_days INTEGER,
       distance_km NUMERIC,
+      source_tag VARCHAR(255),
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )
@@ -32,14 +33,15 @@ export const createAlbumPhotoTable = () =>
     )
   `;
 
-export const insertAlbum = (album: Omit<Album, 'id'>) =>
-  safelyQuery(() => sql`
+export const insertAlbum = async (album: Omit<Album, 'id'>) => {
+  await ensureAlbumCollectionSchema();
+  return safelyQuery(() => sql`
     INSERT INTO albums (
       title,
       slug,
       subhead,
       description,
-      location, parent_album_id, sort_order, cover_photo_id, duration_days, distance_km
+      location, parent_album_id, sort_order, cover_photo_id, duration_days, distance_km, source_tag
     ) VALUES (
       ${album.title},
       ${album.slug},
@@ -49,15 +51,19 @@ export const insertAlbum = (album: Omit<Album, 'id'>) =>
         ? JSON.stringify(album.location)
         : null},
       ${album.parentAlbumId ?? null}, ${album.sortOrder ?? 0},
-      ${album.coverPhotoId ?? null}, ${album.durationDays ?? null}, ${album.distanceKm ?? null}
+      ${album.coverPhotoId ?? null}, ${album.durationDays ?? null}, ${album.distanceKm ?? null},
+      ${normalizeSourceTag(album.sourceTag)}
     )
     RETURNING id
   `.then(({ rows }) => rows[0]?.id as string)
   , 'insertAlbum');
+};
 
-export const upsertAlbumForImport = (
+export const upsertAlbumForImport = async (
   album: Omit<Album, 'id'>,
-) => safelyQuery(() => sql<{ id: string }>`
+) => {
+  await ensureAlbumCollectionSchema();
+  return safelyQuery(() => sql<{ id: string }>`
   INSERT INTO albums (
     title,
     slug,
@@ -68,7 +74,8 @@ export const upsertAlbumForImport = (
     sort_order,
     cover_photo_id,
     duration_days,
-    distance_km
+    distance_km,
+    source_tag
   ) VALUES (
     ${album.title},
     ${album.slug},
@@ -79,7 +86,8 @@ export const upsertAlbumForImport = (
     ${album.sortOrder ?? 0},
     ${album.coverPhotoId ?? null},
     ${album.durationDays ?? null},
-    ${album.distanceKm ?? null}
+    ${album.distanceKm ?? null},
+    ${normalizeSourceTag(album.sourceTag)}
   )
   ON CONFLICT (slug) DO UPDATE SET
     title=EXCLUDED.title,
@@ -91,13 +99,16 @@ export const upsertAlbumForImport = (
     cover_photo_id=COALESCE(EXCLUDED.cover_photo_id, albums.cover_photo_id),
     duration_days=EXCLUDED.duration_days,
     distance_km=EXCLUDED.distance_km,
+    source_tag=COALESCE(EXCLUDED.source_tag, albums.source_tag),
     updated_at=CURRENT_TIMESTAMP
   RETURNING id
 `.then(({ rows }) => rows[0]?.id)
-, 'upsertAlbumForImport');
+  , 'upsertAlbumForImport');
+};
 
-export const updateAlbum = (album: Album) =>
-  safelyQuery(() => sql`
+export const updateAlbum = async (album: Album) => {
+  await ensureAlbumCollectionSchema();
+  return safelyQuery(() => sql`
     UPDATE albums SET
       title=${album.title},
       slug=${album.slug},
@@ -111,9 +122,11 @@ export const updateAlbum = (album: Album) =>
       cover_photo_id=${album.coverPhotoId ?? null},
       duration_days=${album.durationDays ?? null},
       distance_km=${album.distanceKm ?? null},
+      source_tag=${normalizeSourceTag(album.sourceTag)},
       updated_at=${(new Date()).toISOString()}
     WHERE id=${album.id}
   `, 'updateAlbum');
+};
 
 export const getAlbumFromSlug = (slug: string) =>
   safelyQuery(() => sql<Album>`
@@ -153,39 +166,83 @@ export const reorderChildAlbums = (parentId: string, albumIds: string[]) =>
     `, values);
   }, 'reorderChildAlbums');
 
-export const getPublicAlbumSummary = (id: string) =>
-  safelyQuery(() => sql`
+export const getPublicAlbumSummary = async (id: string) => {
+  await ensureAlbumCollectionSchema();
+  return safelyQuery(() => sql`
     SELECT
       COUNT(DISTINCT p.id)::int AS photo_count,
-      COUNT(DISTINCT ap.album_id) FILTER (WHERE p.id IS NOT NULL)::int AS non_empty_album_count
+      COUNT(DISTINCT COALESCE(child.id, a.id)) FILTER (WHERE p.id IS NOT NULL)::int AS non_empty_album_count
     FROM albums a
     LEFT JOIN albums child ON child.parent_album_id=a.id
     LEFT JOIN album_photo ap ON ap.album_id=COALESCE(child.id, a.id)
-    LEFT JOIN photos p ON p.id=ap.photo_id
-      AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+    LEFT JOIN photos p ON p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+      AND (
+        p.id = ap.photo_id
+        OR (
+          NULLIF(TRIM(COALESCE(child.source_tag, CASE WHEN child.id IS NULL THEN a.source_tag ELSE NULL END)), '') IS NOT NULL
+          AND LOWER(TRIM(COALESCE(child.source_tag, CASE WHEN child.id IS NULL THEN a.source_tag ELSE NULL END))) = ANY(p.tags)
+        )
+      )
     WHERE a.id=${id}
   `.then(({ rows }) => ({
     photoCount: Number(rows[0]?.photo_count ?? 0),
     nonEmptyAlbumCount: Number(rows[0]?.non_empty_album_count ?? 0),
   }))
   , 'getPublicAlbumSummary');
+};
 
-export const ensureAlbumCollectionSchema = () =>
-  safelyQuery(() => sql`SELECT parent_album_id FROM albums LIMIT 0`, 'ensureAlbumCollectionSchema');
+let ensureSchemaPromise: Promise<void> | null = null;
+
+export const ensureAlbumCollectionSchema = () => {
+  if (!ensureSchemaPromise) {
+    ensureSchemaPromise = safelyQuery(async () => {
+      try {
+        await sql`SELECT parent_album_id, source_tag FROM albums LIMIT 0`;
+      } catch {
+        await sql`
+          ALTER TABLE albums
+          ADD COLUMN IF NOT EXISTS parent_album_id UUID REFERENCES albums(id) ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS cover_photo_id VARCHAR(8) REFERENCES photos(id) ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS duration_days INTEGER,
+          ADD COLUMN IF NOT EXISTS distance_km NUMERIC,
+          ADD COLUMN IF NOT EXISTS source_tag VARCHAR(255)
+        `;
+      }
+    }, 'ensureAlbumCollectionSchema').catch((error) => {
+      ensureSchemaPromise = null;
+      throw error;
+    });
+  }
+  return ensureSchemaPromise;
+};
 
 export const deleteAlbum = (id: string) =>
   safelyQuery(() => sql`
     DELETE FROM albums WHERE id=${id}
   `, 'deleteAlbum');
 
-export const getAlbumsWithMeta = () =>
-  safelyQuery(() => sql`
+export const getAlbumsWithMeta = async () => {
+  await ensureAlbumCollectionSchema();
+  return safelyQuery(() => sql`
     SELECT 
       a.*,
-      COALESCE(COUNT(ap.photo_id), 0) as count
+      (
+        SELECT COUNT(DISTINCT p.id)
+        FROM photos p
+        WHERE p.hidden IS NOT TRUE
+          AND (
+            EXISTS (
+              SELECT 1 FROM album_photo ap
+              WHERE ap.album_id = a.id AND ap.photo_id = p.id
+            )
+            OR (
+              NULLIF(TRIM(a.source_tag), '') IS NOT NULL
+              AND LOWER(TRIM(a.source_tag)) = ANY(p.tags)
+            )
+          )
+      ) AS count
     FROM albums a
-    LEFT JOIN album_photo ap ON a.id = ap.album_id
-    GROUP BY a.id
     ORDER BY a.created_at DESC
   `.then(({ rows }): Albums => rows.map(({
       count,
@@ -196,6 +253,7 @@ export const getAlbumsWithMeta = () =>
       lastModified: album.updated_at as Date,
     })))
   , 'getAlbumsWithMeta');
+};
 
 export const clearPhotoAlbumIds = (photoId: string) =>
   safelyQuery(() => sql`

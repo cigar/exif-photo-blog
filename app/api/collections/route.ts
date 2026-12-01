@@ -74,7 +74,15 @@ export async function GET(request: Request) {
     FROM albums a
     LEFT JOIN albums child ON child.parent_album_id = a.id
     LEFT JOIN album_photo ap ON ap.album_id = COALESCE(child.id, a.id)
-    LEFT JOIN photos p ON p.id = ap.photo_id AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+    LEFT JOIN photos p ON p.hidden IS NOT TRUE
+      AND p.exclude_from_feeds IS NOT TRUE
+      AND (
+        p.id = ap.photo_id
+        OR (
+          NULLIF(TRIM(COALESCE(child.source_tag, CASE WHEN child.id IS NULL THEN a.source_tag ELSE NULL END)), '') IS NOT NULL
+          AND LOWER(TRIM(COALESCE(child.source_tag, CASE WHEN child.id IS NULL THEN a.source_tag ELSE NULL END))) = ANY(p.tags)
+        )
+      )
     WHERE a.parent_album_id IS NULL
     GROUP BY a.id
     ORDER BY MAX(p.taken_at) DESC NULLS LAST, a.sort_order ASC, a.title ASC, a.slug ASC
@@ -82,18 +90,32 @@ export async function GET(request: Request) {
   const publicAlbums = rows.filter(row => Number(row.photo_count) > 0);
   const collections = [];
   for (const parent of publicAlbums.slice(offset, offset + limit)) {
-    const { rows: childRows } = await sql<any>`
+    const { rows: rawChildRows } = await sql<any>`
       SELECT c.*, COUNT(DISTINCT p.id)::int AS photo_count,
         MIN(p.taken_at_naive) AS date_start, MAX(p.taken_at_naive) AS date_end
       FROM albums c
-      JOIN album_photo ap ON ap.album_id = c.id
-      JOIN photos p ON p.id = ap.photo_id AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+      LEFT JOIN album_photo ap ON ap.album_id = c.id
+      LEFT JOIN photos p ON p.hidden IS NOT TRUE
+        AND p.exclude_from_feeds IS NOT TRUE
+        AND (
+          p.id = ap.photo_id
+          OR (
+            NULLIF(TRIM(c.source_tag), '') IS NOT NULL
+            AND LOWER(TRIM(c.source_tag)) = ANY(p.tags)
+          )
+        )
       WHERE c.parent_album_id=${parent.id}
       GROUP BY c.id
       ORDER BY c.sort_order ASC, c.title ASC, c.slug ASC
     `;
+    const childRows = rawChildRows.filter(row => Number(row.photo_count) > 0);
     const children = await Promise.all(childRows.map(async child => {
-      const album = { ...child, id: child.id, coverPhotoId: child.cover_photo_id };
+      const album = {
+        ...child,
+        id: child.id,
+        coverPhotoId: child.cover_photo_id,
+        sourceTag: child.source_tag,
+      };
       const cover = await coverFor(album);
       return {
         id: child.id, slug: child.slug, title: child.title, subhead: child.subhead,
@@ -109,9 +131,18 @@ export async function GET(request: Request) {
     const { rows: aggregateRows } = childIds.length ? await sql<any>`
       SELECT COUNT(DISTINCT p.id)::int AS photo_count,
         MIN(p.taken_at_naive) AS date_start, MAX(p.taken_at_naive) AS date_end
-      FROM album_photo ap JOIN photos p ON p.id=ap.photo_id
-      WHERE ap.album_id = ANY(${`{${childIds.join(',')}}`}::uuid[])
-        AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+      FROM albums c
+      LEFT JOIN album_photo ap ON ap.album_id = c.id
+      LEFT JOIN photos p ON p.hidden IS NOT TRUE
+        AND p.exclude_from_feeds IS NOT TRUE
+        AND (
+          p.id = ap.photo_id
+          OR (
+            NULLIF(TRIM(c.source_tag), '') IS NOT NULL
+            AND LOWER(TRIM(c.source_tag)) = ANY(p.tags)
+          )
+        )
+      WHERE c.id = ANY(${`{${childIds.join(',')}}`}::uuid[])
     ` : { rows: [] };
     const aggregate = aggregateRows[0] ?? parent;
     const firstChild = children[0];
@@ -122,7 +153,7 @@ export async function GET(request: Request) {
       photoCount: Number(aggregate.photo_count), durationDays: parent.duration_days,
       distanceKm: parent.distance_km === null ? null : Number(parent.distance_km), sortOrder: Number(parent.sort_order),
       dateRange: aggregate.date_start && aggregate.date_end ? { start: String(aggregate.date_start).slice(0, 10), end: String(aggregate.date_end).slice(0, 10) } : null,
-      cover: await coverFor({ ...parent, coverPhotoId: parent.cover_photo_id }) ?? firstChild?.cover, albums: children,
+      cover: await coverFor({ ...parent, coverPhotoId: parent.cover_photo_id, sourceTag: parent.source_tag }) ?? firstChild?.cover, albums: children,
     });
   }
   const hasMore = publicAlbums.length > offset + limit;

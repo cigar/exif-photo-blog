@@ -138,6 +138,14 @@ export const MIGRATIONS: Migration[] = [{
     ADD COLUMN IF NOT EXISTS duration_days INTEGER,
     ADD COLUMN IF NOT EXISTS distance_km NUMERIC
   `,
+}, {
+  label: '13: Album Source Tag',
+  table: 'albums',
+  fields: ['source_tag'],
+  run: () => sql`
+    ALTER TABLE albums
+    ADD COLUMN IF NOT EXISTS source_tag VARCHAR(255)
+  `,
 }];
 
 export const migrateAboutTableToLibrary = () =>

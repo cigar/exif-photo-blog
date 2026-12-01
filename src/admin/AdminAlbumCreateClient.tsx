@@ -13,12 +13,14 @@ export default function AdminAlbumCreateClient({
   mentionAlbums = [],
   mentionTags = [],
   defaultParentAlbumId,
+  defaultSourceTag,
 }: {
   hasLocationServices?: boolean
   topLevelAlbums?: import('@/album').Album[]
   mentionAlbums?: Albums
   mentionTags?: Tags
   defaultParentAlbumId?: string
+  defaultSourceTag?: string
 }) {
   const [title, setTitle] = useState('');
 
@@ -30,7 +32,13 @@ export default function AdminAlbumCreateClient({
       breadcrumbEllipsis
     >
       <AdminAlbumForm
-        album={{ id: '', title: '', slug: '', parentAlbumId: defaultParentAlbumId }}
+        album={{
+          id: '',
+          title: '',
+          slug: '',
+          parentAlbumId: defaultParentAlbumId,
+          sourceTag: defaultSourceTag,
+        }}
         hasLocationServices={hasLocationServices}
         mode="create"
         topLevelAlbums={topLevelAlbums}

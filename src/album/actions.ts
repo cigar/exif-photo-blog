@@ -2,7 +2,9 @@
 
 import { runAuthenticatedAdminServerAction } from '@/auth/server';
 import {
+  addPhotoAlbumIds,
   deleteAlbum,
+  ensureAlbumCollectionSchema,
   getAlbumFromSlug,
   getAlbumFromId,
   getAlbumsWithMeta,
@@ -11,6 +13,7 @@ import {
   reorderChildAlbums,
   updateAlbum,
 } from './query';
+import { planCollectionChaptersFromTag } from './sync';
 import { revalidateAllKeysAndPaths } from '@/cache';
 import { redirect } from 'next/navigation';
 import { PATH_ROOT, pathForAlbum } from '@/app/path';
@@ -39,7 +42,7 @@ export const updateAlbumAction = async (formData: FormData) =>
     const album = convertFormDataToAlbum(formData);
     const validationError = await validateAlbumParent(album.id, album.parentAlbumId);
     if (validationError) return { error: validationError };
-    const coverError = await validateAlbumCover(album.id, album.coverPhotoId);
+    const coverError = await validateAlbumCover(album.id, album.coverPhotoId, album.sourceTag);
     if (coverError) return { error: coverError };
     await updateAlbum(album);
     revalidateAllKeysAndPaths();
@@ -78,7 +81,7 @@ export const createAlbumAction = async (formData: FormData) =>
     const album = convertFormDataToAlbum(formData);
     const validationError = await validateAlbumParent('', album.parentAlbumId);
     if (validationError) return { error: validationError };
-    const coverError = await validateAlbumCover('', album.coverPhotoId);
+    const coverError = await validateAlbumCover('', album.coverPhotoId, album.sourceTag);
     if (coverError) return { error: coverError };
     const existing = await getAlbumFromSlug(album.slug);
     if (existing) {
@@ -95,6 +98,7 @@ export const createAlbumAction = async (formData: FormData) =>
       coverPhotoId: album.coverPhotoId,
       durationDays: album.durationDays,
       distanceKm: album.distanceKm,
+      sourceTag: album.sourceTag,
     });
 
     revalidateAllKeysAndPaths();
@@ -133,17 +137,140 @@ export const getPublicAlbumCoverChoicesAction = async (
   };
 });
 
-const validateAlbumCover = async (albumId: string, coverPhotoId?: string | null) => {
+const validateAlbumCover = async (
+  albumId: string,
+  coverPhotoId?: string | null,
+  sourceTag?: string | null,
+) => {
   if (!coverPhotoId) return undefined;
+  const normalizedTag = sourceTag?.trim().toLowerCase() || null;
   const { rows } = await sql`
-    SELECT 1 FROM album_photo ap
-    JOIN photos p ON p.id=ap.photo_id
-    WHERE ap.album_id=${albumId} AND ap.photo_id=${coverPhotoId}
+    SELECT 1 FROM photos p
+    WHERE p.id=${coverPhotoId}
       AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+      AND (
+        EXISTS (
+          SELECT 1 FROM album_photo ap
+          WHERE ap.album_id=${albumId || '00000000-0000-0000-0000-000000000000'}
+            AND ap.photo_id=p.id
+        )
+        OR (${normalizedTag}::text IS NOT NULL AND ${normalizedTag}::text = ANY(p.tags))
+      )
     LIMIT 1
   `;
   return rows.length ? undefined : 'Choose a public photo assigned to this album';
 };
+
+async function buildCollectionTagSyncPlan(parentId: string, rawTag: string) {
+  await ensureAlbumCollectionSchema();
+  const tag = rawTag.trim().toLowerCase();
+  if (!tag) {
+    return { error: 'Choose a source tag to sync' as const };
+  }
+  const parent = await getAlbumFromId(parentId);
+  if (!parent || parent.parentAlbumId) {
+    return { error: 'Top-level collection not found' as const };
+  }
+
+  const [{ rows: allSlugRows }, { rows: childRows }, { rows: taggedRows }] = await Promise.all([
+    sql<{ slug: string }>`SELECT slug FROM albums`,
+    sql<{
+      id: string
+      slug: string
+      title: string
+      sort_order: number
+      date_start: string | null
+      date_end: string | null
+      photo_ids: string[] | null
+    }>`
+      SELECT
+        c.id,
+        c.slug,
+        c.title,
+        c.sort_order,
+        MIN(p.taken_at_naive)::text AS date_start,
+        MAX(p.taken_at_naive)::text AS date_end,
+        COALESCE(
+          ARRAY_AGG(DISTINCT ap.photo_id) FILTER (WHERE ap.photo_id IS NOT NULL),
+          '{}'
+        ) AS photo_ids
+      FROM albums c
+      LEFT JOIN album_photo ap ON ap.album_id = c.id
+      LEFT JOIN photos p ON p.id = ap.photo_id
+        AND p.hidden IS NOT TRUE AND p.exclude_from_feeds IS NOT TRUE
+      WHERE c.parent_album_id = ${parentId}
+      GROUP BY c.id
+      ORDER BY c.sort_order ASC, c.title ASC, c.slug ASC
+    `,
+    sql<{ id: string; taken_at_naive: string }>`
+      SELECT id, taken_at_naive::text AS taken_at_naive
+      FROM photos
+      WHERE hidden IS NOT TRUE
+        AND exclude_from_feeds IS NOT TRUE
+        AND ${tag} = ANY(tags)
+      ORDER BY taken_at ASC, id ASC
+    `,
+  ]);
+
+  const plan = planCollectionChaptersFromTag({
+    parentSlug: parent.slug,
+    tag,
+    existingChapters: childRows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      sortOrder: Number(row.sort_order ?? 0),
+      dateStart: row.date_start,
+      dateEnd: row.date_end,
+      assignedPhotoIds: row.photo_ids ?? [],
+    })),
+    taggedPhotos: taggedRows.map((row) => ({
+      id: row.id,
+      takenAtNaive: row.taken_at_naive,
+    })),
+    allExistingSlugs: allSlugRows.map((row) => row.slug),
+  });
+
+  return { parent, plan };
+}
+
+export const previewSyncCollectionFromTagAction = async (
+  parentId: string,
+  tag: string,
+) => runAuthenticatedAdminServerAction(async () => {
+  const result = await buildCollectionTagSyncPlan(parentId, tag);
+  if ('error' in result) return { error: result.error };
+  return { plan: result.plan };
+});
+
+export const syncCollectionChaptersFromTagAction = async (
+  parentId: string,
+  tag: string,
+) => runAuthenticatedAdminServerAction(async () => {
+  const result = await buildCollectionTagSyncPlan(parentId, tag);
+  if ('error' in result) return { error: result.error };
+
+  const { parent, plan } = result;
+  for (const assignment of plan.assignmentsToExisting) {
+    await addPhotoAlbumIds(assignment.photoIds, [assignment.chapterId]);
+  }
+  for (const chapter of plan.newChapters) {
+    const newId = await insertAlbum({
+      title: chapter.title,
+      slug: chapter.slug,
+      parentAlbumId: parent.id,
+      sortOrder: chapter.sortOrder,
+    });
+    if (newId) {
+      await addPhotoAlbumIds(chapter.photoIds, [newId]);
+    }
+  }
+  if (!parent.sourceTag) {
+    await updateAlbum({ ...parent, sourceTag: plan.tag });
+  }
+  revalidateAllKeysAndPaths();
+  return { plan, applied: true as const };
+});
 
 export const deleteAlbumFormAction = async (formData: FormData) =>
   runAuthenticatedAdminServerAction(async () => {

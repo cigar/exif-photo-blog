@@ -1,5 +1,5 @@
 import { AnnotatedTag, FieldSetType } from '@/photo/form';
-import { Album, Albums } from '.';
+import { Album, Albums, normalizeSourceTag } from '.';
 import { formatCount, formatCountDescriptive } from '@/utility/string';
 
 export const ALBUM_FORM_META: {
@@ -32,6 +32,7 @@ export const convertFormDataToAlbum = (formData: FormData): Album => {
     coverPhotoId: (formData.get('coverPhotoId') as string) || null,
     durationDays: formData.get('durationDays') ? Number(formData.get('durationDays')) : null,
     distanceKm: formData.get('distanceKm') ? Number(formData.get('distanceKm')) : null,
+    sourceTag: normalizeSourceTag(formData.get('sourceTag') as string | undefined),
     ...locationString && { location: JSON.parse(locationString) },
   };
 };

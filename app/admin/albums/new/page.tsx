@@ -4,9 +4,11 @@ import { getAlbumsWithMeta } from '@/album/query';
 import { getUniqueTagsCached } from '@/photo/cache';
 
 export default async function AdminAlbumCreatePage(props: {
-  searchParams: Promise<{ parent?: string | string[] }>
+  searchParams: Promise<{ parent?: string | string[]; sourceTag?: string | string[] }>
 }) {
-  const requestedParent = (await props.searchParams).parent;
+  const resolvedSearchParams = await props.searchParams;
+  const requestedParent = resolvedSearchParams.parent;
+  const requestedSourceTag = resolvedSearchParams.sourceTag;
   const [albums, tags] = await Promise.all([
     getAlbumsWithMeta().catch(() => []),
     getUniqueTagsCached().catch(() => []),
@@ -18,6 +20,9 @@ export default async function AdminAlbumCreatePage(props: {
     topLevelAlbums.some(album => album.id === requestedParent)
     ? requestedParent
     : undefined;
+  const defaultSourceTag = typeof requestedSourceTag === 'string' && requestedSourceTag.trim()
+    ? requestedSourceTag.trim().toLowerCase()
+    : undefined;
   return (
     <AdminAlbumCreateClient
       hasLocationServices={HAS_LOCATION_SERVICES}
@@ -25,6 +30,7 @@ export default async function AdminAlbumCreatePage(props: {
       mentionTags={tags}
       topLevelAlbums={topLevelAlbums}
       defaultParentAlbumId={defaultParentAlbumId}
+      defaultSourceTag={defaultSourceTag}
     />
   );
 }

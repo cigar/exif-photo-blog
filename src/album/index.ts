@@ -22,7 +22,13 @@ export interface Album {
   coverPhotoId?: string | null
   durationDays?: number | null
   distanceKm?: number | null
+  sourceTag?: string | null
 }
+
+export const normalizeSourceTag = (tag?: string | null) => {
+  const normalized = tag?.trim().toLowerCase();
+  return normalized ? normalized : null;
+};
 
 type AlbumWithMeta = {
   album: Album

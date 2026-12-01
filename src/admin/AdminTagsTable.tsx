@@ -5,7 +5,8 @@ import { Fragment } from 'react';
 import DeleteFormButton from '@/admin/DeleteFormButton';
 import { Tags, deleteTagConfirmationText, sortTags } from '@/tag';
 import EditButton from '@/admin/EditButton';
-import { pathForAdminTagEdit } from '@/app/path';
+import Link from 'next/link';
+import { PATH_ADMIN_ALBUM_NEW, pathForAdminTagEdit } from '@/app/path';
 import { clsx } from 'clsx/lite';
 import AdminTagBadge from './AdminTagBadge';
 import { getAppText } from '@/i18n/state/server';
@@ -28,6 +29,13 @@ export default async function AdminTagsTable({
             'flex flex-nowrap',
             'gap-2 sm:gap-3 items-center',
           )}>
+            <Link
+              href={`${PATH_ADMIN_ALBUM_NEW}?sourceTag=${encodeURIComponent(tag)}`}
+              className="button text-xs"
+              title="Create collection or album backed by this tag"
+            >
+              Album
+            </Link>
             <EditButton path={pathForAdminTagEdit(tag)} />
             <FormWithConfirm
               action={deletePhotoTagGloballyFormAction}

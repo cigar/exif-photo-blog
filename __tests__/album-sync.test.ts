@@ -2,7 +2,10 @@
 
 jest.mock('camelcase-keys', () => (obj: any) => obj);
 
-import { planCollectionChaptersFromTag } from '../src/album/sync';
+import {
+  filterMissingTaggedPhotoIds,
+  planCollectionChaptersFromTag,
+} from '../src/album/sync';
 import {
   getJoinsFromOptions,
   getOrderByFromOptions,
@@ -153,5 +156,15 @@ describe('sourceTag SQL query generation', () => {
     expect(getOrderByFromOptions({ album, albumSortOrder: true })).toBe(
       'ORDER BY ap.sort_order ASC, p.taken_at ASC, p.id ASC',
     );
+  });
+
+  test('filterMissingTaggedPhotoIds identifies photos lacking target tag case-insensitively', () => {
+    const missing = filterMissingTaggedPhotoIds([
+      { id: 'p1', tags: ['mountains', 'g318'] },
+      { id: 'p2', tags: ['mountains'] },
+      { id: 'p3', tags: null },
+      { id: 'p4', tags: ['G318 '] },
+    ], 'g318');
+    expect(missing).toEqual(['p2', 'p3']);
   });
 });

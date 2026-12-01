@@ -13,7 +13,8 @@ import {
   reorderChildAlbums,
   updateAlbum,
 } from './query';
-import { planCollectionChaptersFromTag } from './sync';
+import { addTagsToPhotos } from '@/photo/query';
+import { filterMissingTaggedPhotoIds, planCollectionChaptersFromTag } from './sync';
 import { revalidateAllKeysAndPaths } from '@/cache';
 import { redirect } from 'next/navigation';
 import { PATH_ROOT, pathForAlbum } from '@/app/path';
@@ -271,6 +272,70 @@ export const syncCollectionChaptersFromTagAction = async (
   revalidateAllKeysAndPaths();
   return { plan, applied: true as const };
 });
+
+async function applyTagToCollectionTree(parent: Album, rawTag: string) {
+  const tag = rawTag.trim().toLowerCase();
+  if (!tag) {
+    return { error: 'Choose a tag to apply' as const };
+  }
+  const { rows: photoRows } = await sql<{ id: string; tags: string[] | null }>`
+    SELECT DISTINCT p.id, p.tags
+    FROM albums a
+    LEFT JOIN albums c ON c.parent_album_id = a.id
+    JOIN album_photo ap ON ap.album_id = COALESCE(c.id, a.id)
+    JOIN photos p ON p.id = ap.photo_id
+    WHERE a.id = ${parent.id}
+  `;
+  const missingIds = filterMissingTaggedPhotoIds(photoRows, tag);
+  if (missingIds.length > 0) {
+    await addTagsToPhotos([tag], missingIds);
+  }
+  if (parent.sourceTag !== tag && !parent.sourceTag) {
+    await updateAlbum({ ...parent, sourceTag: tag });
+  }
+  return {
+    slug: parent.slug,
+    title: parent.title,
+    tag,
+    totalPhotos: photoRows.length,
+    newlyTaggedCount: missingIds.length,
+  };
+}
+
+export const applyTagToCollectionPhotosAction = async (
+  parentId: string,
+  rawTag: string,
+) => runAuthenticatedAdminServerAction(async () => {
+  await ensureAlbumCollectionSchema();
+  const parent = await getAlbumFromId(parentId);
+  if (!parent || parent.parentAlbumId) {
+    return { error: 'Top-level collection not found' };
+  }
+  const result = await applyTagToCollectionTree(parent, rawTag);
+  if ('error' in result) return result;
+  revalidateAllKeysAndPaths();
+  return { result };
+});
+
+export const backfillTopLevelCollectionTagsAction = async () =>
+  runAuthenticatedAdminServerAction(async () => {
+    await ensureAlbumCollectionSchema();
+    const albums = await getAlbumsWithMeta();
+    const topLevel = albums
+      .map(({ album }) => album)
+      .filter((album) => !album.parentAlbumId);
+    const results = [];
+    for (const parent of topLevel) {
+      const targetTag = (parent.sourceTag || parent.slug).trim().toLowerCase();
+      if (!targetTag) continue;
+      const res = await applyTagToCollectionTree(parent, targetTag);
+      if (!('error' in res) && res.totalPhotos > 0) {
+        results.push(res);
+      }
+    }
+    revalidateAllKeysAndPaths();
+    return { results };
+  });
 
 export const deleteAlbumFormAction = async (formData: FormData) =>
   runAuthenticatedAdminServerAction(async () => {

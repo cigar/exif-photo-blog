@@ -36,6 +36,17 @@ export interface CollectionTagSyncPlan {
   newChapters: NewChapterPlan[];
 }
 
+export function filterMissingTaggedPhotoIds(
+  photos: { id: string; tags?: string[] | null }[],
+  rawTag: string,
+): string[] {
+  const normalizedTag = rawTag.trim().toLowerCase();
+  if (!normalizedTag) return [];
+  return photos
+    .filter((photo) => !(photo.tags ?? []).some((t) => t.trim().toLowerCase() === normalizedTag))
+    .map((photo) => photo.id);
+}
+
 const normalizeDay = (value?: string | null) =>
   value ? value.trim().slice(0, 10) : '';
 

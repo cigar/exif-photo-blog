@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PATH_ADMIN_ALBUM_NEW } from '@/app/path';
 import {
+  applyTagToCollectionPhotosAction,
   previewSyncCollectionFromTagAction,
   reorderChildAlbumsAction,
   syncCollectionChaptersFromTagAction,
@@ -34,19 +35,21 @@ function formatDateRange(range?: AlbumChapterPreview['dateRange']) {
 
 export default function AlbumCollectionOrganizer({
   parentId,
+  parentSlug,
   parentTitle,
   sourceTag,
   availableTags = [],
   chapters,
 }: {
   parentId: string;
+  parentSlug: string;
   parentTitle: string;
   sourceTag?: string | null;
   availableTags?: { tag: string; count: number }[];
   chapters: AlbumChapterPreview[];
 }) {
   const router = useRouter();
-  const [selectedTag, setSelectedTag] = useState(sourceTag ?? '');
+  const [selectedTag, setSelectedTag] = useState(sourceTag ?? parentSlug);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncPlan, setSyncPlan] = useState<CollectionTagSyncPlan | null>(null);
   const [syncMessage, setSyncMessage] = useState('');
@@ -101,6 +104,26 @@ export default function AlbumCollectionOrganizer({
     }
   };
 
+  const handleBackfillTag = async () => {
+    setIsSyncing(true);
+    setSyncError('');
+    setSyncMessage('');
+    try {
+      const response = await applyTagToCollectionPhotosAction(parentId, selectedTag);
+      if ('error' in response && response.error) {
+        setSyncError(response.error);
+      } else if ('result' in response && response.result) {
+        const { tag, totalPhotos, newlyTaggedCount } = response.result;
+        setSyncMessage(
+          `Tagged "${tag}" across ${totalPhotos} collection photo(s) (${newlyTaggedCount} newly tagged).`,
+        );
+        router.refresh();
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   return (
     <section className="mt-10 space-y-5 border-t pt-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -142,6 +165,14 @@ export default function AlbumCollectionOrganizer({
               <option key={tag} value={tag}>{`${tag} (${count})`}</option>
             ))}
           </datalist>
+          <button
+            type="button"
+            className="button"
+            disabled={isSyncing || !selectedTag.trim()}
+            onClick={() => void handleBackfillTag()}
+          >
+            Tag existing photos
+          </button>
           <button
             type="button"
             className="button"

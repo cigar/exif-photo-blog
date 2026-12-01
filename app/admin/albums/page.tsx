@@ -1,4 +1,5 @@
 import AdminAlbumsTable from '@/admin/AdminAlbumsTable';
+import AdminCollectionTagBackfillButton from '@/admin/AdminCollectionTagBackfillButton';
 import EmptyState from '@/components/EmptyState';
 import AdminPage from '@/admin/AdminPage';
 import { getAlbumsWithMeta } from '@/album/query';
@@ -20,16 +21,19 @@ export default async function AdminTagsPage() {
         appText.category.album,
         appText.category.albumPlural,
       )}
-      accessory={<Link
-        href={PATH_ADMIN_ALBUM_NEW}
-        className="button primary"
-      >
-        <IconAlbum
-          size={16}
-          className="translate-y-[0.5px]"
-        />
-        Create Album
-      </Link>}
+      accessory={<div className="flex flex-wrap items-center gap-2">
+        <AdminCollectionTagBackfillButton />
+        <Link
+          href={PATH_ADMIN_ALBUM_NEW}
+          className="button primary"
+        >
+          <IconAlbum
+            size={16}
+            className="translate-y-[0.5px]"
+          />
+          Create Album
+        </Link>
+      </div>}
     >
       {albums.length === 0
         ? <EmptyState icon={<IconAlbum size={28} />}>

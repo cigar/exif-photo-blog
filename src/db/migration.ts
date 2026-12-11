@@ -146,6 +146,13 @@ export const MIGRATIONS: Migration[] = [{
     ALTER TABLE albums
     ADD COLUMN IF NOT EXISTS source_tag VARCHAR(255)
   `,
+}, {
+  label: '14: Digital Zoom',
+  fields: ['digital_zoom_ratio'],
+  run: () => sql`
+    ALTER TABLE photos
+    ADD COLUMN IF NOT EXISTS digital_zoom_ratio DOUBLE PRECISION
+  `,
 }];
 
 export const migrateAboutTableToLibrary = () =>

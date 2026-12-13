@@ -22,6 +22,7 @@ import {
 import { PhotoQueryOptions } from '@/db';
 import { parseCachedPhotoDates, parseCachedPhotosDates } from '@/photo';
 import { createCameraKey } from '@/camera';
+import { notifyPortfolioRevalidate } from '@/cache/portfolio-webhook';
 import {
   PATH_ADMIN,
   PATH_FULL,
@@ -137,6 +138,7 @@ export const revalidatePhoto = (photoId: string) => {
   revalidatePath(PREFIX_FOCAL_LENGTH, 'layout');
   revalidatePath(PREFIX_YEAR, 'layout');
   revalidatePath(PATH_ADMIN, 'layout');
+  notifyPortfolioRevalidate({ scope: 'all', photoId });
 };
 
 // Cache

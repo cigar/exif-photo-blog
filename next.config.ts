@@ -13,6 +13,8 @@ const HOSTNAME_VERCEL_BLOB = VERCEL_BLOB_STORE_ID
 
 const HOSTNAME_CLOUDFLARE_R2 =
   process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN;
+const HOSTNAME_CLOUDFLARE_R2_CDN =
+  process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN;
 
 const HOSTNAME_AWS_S3 =
   process.env.NEXT_PUBLIC_AWS_S3_BUCKET &&
@@ -53,6 +55,15 @@ if (HOSTNAME_VERCEL_BLOB) {
 }
 if (HOSTNAME_CLOUDFLARE_R2) {
   remotePatterns.push(generateRemotePattern(HOSTNAME_CLOUDFLARE_R2));
+  remotePatterns.push({
+    protocol: 'https',
+    hostname: '*.r2.dev',
+    port: '',
+    pathname: '/**',
+  });
+}
+if (HOSTNAME_CLOUDFLARE_R2_CDN) {
+  remotePatterns.push(generateRemotePattern(HOSTNAME_CLOUDFLARE_R2_CDN));
 }
 if (HOSTNAME_AWS_S3) {
   remotePatterns.push(generateRemotePattern(HOSTNAME_AWS_S3));

@@ -1,4 +1,5 @@
 import { makeUrlAbsolute, removeUrlProtocol, shortenUrl } from '@/utility/url';
+import { getFileNamePartsFromStorageUrl } from '@/platforms/storage/url';
 
 const URL_LONG_1  = 'https://www.example.com/';
 const URL_LONG_2  = 'https://www.example.com';
@@ -34,5 +35,35 @@ describe('URL', () => {
   it('can be made absolute', () => {
     expect(makeUrlAbsolute(URL_SHORT_1)).toBe(URL_LONG_5);
     expect(makeUrlAbsolute(URL_SHORT_2)).toBe(URL_LONG_5);
+  });
+  it('rewrites legacy r2.dev base URL when custom CDN domain is set', () => {
+    const sampleUrl =
+      'https://pub-18b7333ecb1340e2ae85f898a7df4e64.r2.dev/' +
+      'photo-CzCQ5cwiH1DhgKl7.jpg';
+    const prevCdn = process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN;
+    const prevPub = process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN;
+    try {
+      delete process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN;
+      process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN =
+        'pub-18b7333ecb1340e2ae85f898a7df4e64.r2.dev';
+      expect(getFileNamePartsFromStorageUrl(sampleUrl).urlBase)
+        .toBe('https://pub-18b7333ecb1340e2ae85f898a7df4e64.r2.dev');
+
+      process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN =
+        'img.cigatang.space';
+      expect(getFileNamePartsFromStorageUrl(sampleUrl).urlBase)
+        .toBe('https://img.cigatang.space');
+    } finally {
+      if (prevCdn === undefined) {
+        delete process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN;
+      } else {
+        process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN = prevCdn;
+      }
+      if (prevPub === undefined) {
+        delete process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN;
+      } else {
+        process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_DOMAIN = prevPub;
+      }
+    }
   });
 });

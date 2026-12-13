@@ -46,12 +46,18 @@ const urlForKey = (key?: string, isPublic = true) => isPublic
   ? `${CLOUDFLARE_R2_BASE_URL_PUBLIC}/${key}`
   : `${CLOUDFLARE_R2_BASE_URL_PRIVATE}/${key}`;
 
-export const isUrlFromCloudflareR2 = (url?: string) => (
-  CLOUDFLARE_R2_BASE_URL_PRIVATE &&
-  url?.startsWith(CLOUDFLARE_R2_BASE_URL_PRIVATE)
-) || (
-  CLOUDFLARE_R2_BASE_URL_PUBLIC &&
-  url?.startsWith(CLOUDFLARE_R2_BASE_URL_PUBLIC)
+const R2_MANAGED_DEV_URL_PATTERN = /^https:\/\/pub-[a-f0-9]{32}\.r2\.dev(?:\/|$)/i;
+
+export const isUrlFromCloudflareR2 = (url?: string) => Boolean(
+  (
+    CLOUDFLARE_R2_BASE_URL_PRIVATE &&
+    url?.startsWith(CLOUDFLARE_R2_BASE_URL_PRIVATE)
+  ) || (
+    CLOUDFLARE_R2_BASE_URL_PUBLIC &&
+    url?.startsWith(CLOUDFLARE_R2_BASE_URL_PUBLIC)
+  ) || (
+    url && R2_MANAGED_DEV_URL_PATTERN.test(url)
+  ),
 );
 
 export const cloudflareR2Put = async (

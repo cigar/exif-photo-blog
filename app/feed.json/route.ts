@@ -8,7 +8,7 @@ import { getAlbumFromSlug } from '@/album/query';
 
 // Keep aligned with the public Cache-Control header. Mutations also invalidate
 // this route immediately via the shared cache invalidation helpers.
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -150,7 +150,7 @@ export async function GET(req: Request) {
 
   const headers = {
     'Content-Type': 'application/json',
-    'Cache-Control': 'public, max-age=300',
+    'Cache-Control': 'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400',
     'ETag': etag,
     ...CORS_HEADERS,
   };

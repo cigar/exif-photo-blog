@@ -5,6 +5,7 @@ import {
   PATHS_TO_CACHE,
 } from '@/app/path';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { notifyPortfolioRevalidate } from './portfolio-webhook';
 
 // Page keys
 export const KEY_LIBRARY        = 'library';
@@ -78,4 +79,5 @@ export const revalidateAllKeysAndPaths = () => {
   PATHS_TO_CACHE.forEach(path => revalidatePath(path, 'layout'));
   revalidatePath(PATH_FEED_JSON);
   revalidatePath(PATH_API_COLLECTIONS);
+  notifyPortfolioRevalidate({ scope: 'all' });
 };

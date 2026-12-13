@@ -13,16 +13,23 @@ import camelcaseKeys from 'camelcase-keys';
 export interface Album {
   id: string
   title: string
+  titleEn?: string | null
   slug: string
   subhead?: string
+  subheadEn?: string | null
   description?: string
+  descriptionEn?: string | null
   location?: Place
+  locationEn?: string | null
   parentAlbumId?: string | null
   sortOrder?: number
   coverPhotoId?: string | null
   durationDays?: number | null
   distanceKm?: number | null
   sourceTag?: string | null
+  stageKey?: string | null
+  stageTitle?: string | null
+  stageTitleEn?: string | null
 }
 
 export const normalizeSourceTag = (tag?: string | null) => {

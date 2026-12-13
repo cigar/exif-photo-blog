@@ -12,9 +12,10 @@ import { Photo } from '@/photo';
 import { BASE_URL, META_DESCRIPTION, META_TITLE } from '@/app/config';
 import { convertOklchToCss } from '@/photo/color/client';
 
-interface FeedPhotoJson {
+export interface FeedPhotoJson {
   id: string
   title: string
+  description?: string
   url: string
   aspectRatio: number
   dominantColor?: string
@@ -25,7 +26,7 @@ interface FeedPhotoJson {
   src: Record<'small' | 'medium' | 'large', FeedMedia>
 }
 
-const formatPhotoForFeedJson = (photo: Photo): FeedPhotoJson => ({
+export const formatPhotoForFeedJson = (photo: Photo): FeedPhotoJson => ({
   ...getCoreFeedFields(photo),
   url: absolutePathForPhoto({ photo }),
   aspectRatio: photo.aspectRatio,

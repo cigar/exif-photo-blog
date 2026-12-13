@@ -8,16 +8,23 @@ export const createAlbumsTable = () =>
     CREATE TABLE IF NOT EXISTS albums (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       title VARCHAR(255) NOT NULL,
+      title_en VARCHAR(255),
       slug VARCHAR(255) UNIQUE NOT NULL,
       subhead TEXT,
+      subhead_en TEXT,
       description TEXT,
+      description_en TEXT,
       location JSONB,
+      location_en VARCHAR(255),
       parent_album_id uuid REFERENCES albums(id) ON DELETE SET NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
       cover_photo_id VARCHAR(8) REFERENCES photos(id) ON DELETE SET NULL,
       duration_days INTEGER,
       distance_km NUMERIC,
       source_tag VARCHAR(255),
+      stage_key VARCHAR(64),
+      stage_title VARCHAR(255),
+      stage_title_en VARCHAR(255),
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )
@@ -38,21 +45,30 @@ export const insertAlbum = async (album: Omit<Album, 'id'>) => {
   return safelyQuery(() => sql`
     INSERT INTO albums (
       title,
+      title_en,
       slug,
       subhead,
+      subhead_en,
       description,
-      location, parent_album_id, sort_order, cover_photo_id, duration_days, distance_km, source_tag
+      description_en,
+      location, location_en, parent_album_id, sort_order, cover_photo_id, duration_days, distance_km, source_tag,
+      stage_key, stage_title, stage_title_en
     ) VALUES (
       ${album.title},
+      ${album.titleEn ?? null},
       ${album.slug},
       ${album.subhead},
+      ${album.subheadEn ?? null},
       ${album.description},
+      ${album.descriptionEn ?? null},
       ${album.location
         ? JSON.stringify(album.location)
         : null},
+      ${album.locationEn ?? null},
       ${album.parentAlbumId ?? null}, ${album.sortOrder ?? 0},
       ${album.coverPhotoId ?? null}, ${album.durationDays ?? null}, ${album.distanceKm ?? null},
-      ${normalizeSourceTag(album.sourceTag)}
+      ${normalizeSourceTag(album.sourceTag)},
+      ${album.stageKey ?? null}, ${album.stageTitle ?? null}, ${album.stageTitleEn ?? null}
     )
     RETURNING id
   `.then(({ rows }) => rows[0]?.id as string)
@@ -111,18 +127,25 @@ export const updateAlbum = async (album: Album) => {
   return safelyQuery(() => sql`
     UPDATE albums SET
       title=${album.title},
+      title_en=${album.titleEn ?? null},
       slug=${album.slug},
       subhead=${album.subhead},
+      subhead_en=${album.subheadEn ?? null},
       description=${album.description},
+      description_en=${album.descriptionEn ?? null},
       location=${album.location
         ? JSON.stringify(album.location)
         : null},
+      location_en=${album.locationEn ?? null},
       parent_album_id=${album.parentAlbumId ?? null},
       sort_order=${album.sortOrder ?? 0},
       cover_photo_id=${album.coverPhotoId ?? null},
       duration_days=${album.durationDays ?? null},
       distance_km=${album.distanceKm ?? null},
       source_tag=${normalizeSourceTag(album.sourceTag)},
+      stage_key=${album.stageKey ?? null},
+      stage_title=${album.stageTitle ?? null},
+      stage_title_en=${album.stageTitleEn ?? null},
       updated_at=${(new Date()).toISOString()}
     WHERE id=${album.id}
   `, 'updateAlbum');
@@ -197,7 +220,7 @@ export const ensureAlbumCollectionSchema = () => {
   if (!ensureSchemaPromise) {
     ensureSchemaPromise = safelyQuery(async () => {
       try {
-        await sql`SELECT parent_album_id, source_tag FROM albums LIMIT 0`;
+        await sql`SELECT parent_album_id, source_tag, title_en, stage_key FROM albums LIMIT 0`;
       } catch {
         await sql`
           ALTER TABLE albums
@@ -206,7 +229,14 @@ export const ensureAlbumCollectionSchema = () => {
           ADD COLUMN IF NOT EXISTS cover_photo_id VARCHAR(8) REFERENCES photos(id) ON DELETE SET NULL,
           ADD COLUMN IF NOT EXISTS duration_days INTEGER,
           ADD COLUMN IF NOT EXISTS distance_km NUMERIC,
-          ADD COLUMN IF NOT EXISTS source_tag VARCHAR(255)
+          ADD COLUMN IF NOT EXISTS source_tag VARCHAR(255),
+          ADD COLUMN IF NOT EXISTS title_en VARCHAR(255),
+          ADD COLUMN IF NOT EXISTS subhead_en TEXT,
+          ADD COLUMN IF NOT EXISTS description_en TEXT,
+          ADD COLUMN IF NOT EXISTS location_en VARCHAR(255),
+          ADD COLUMN IF NOT EXISTS stage_key VARCHAR(64),
+          ADD COLUMN IF NOT EXISTS stage_title VARCHAR(255),
+          ADD COLUMN IF NOT EXISTS stage_title_en VARCHAR(255)
         `;
       }
     }, 'ensureAlbumCollectionSchema').catch((error) => {

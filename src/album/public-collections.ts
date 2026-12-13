@@ -1,3 +1,4 @@
+import { BASE_URL } from '@/app/config';
 import { absolutePathForAlbum, absolutePathForPhoto } from '@/app/path';
 import { KEY_ALBUMS, KEY_PHOTOS } from '@/cache';
 import { PROGRAMMATIC_QUERY_OPTIONS } from '@/feed';
@@ -26,8 +27,9 @@ export const PUBLIC_API_CORS_HEADERS = {
 const publicDescriptionHtml = (description?: string | null) => {
   const trimmed = description?.trim();
   if (!trimmed) { return null; }
+  const siteBase = (BASE_URL || 'https://photos.cigatang.xyz').replace(/\/+$/, '');
   return safelyParseFormattedHtml(trimmed)
-    .replace(/href=(['"])\/album\//g, 'href=$1https://photos.cigatang.space/album/')
+    .replace(/href=(['"])\/album\//g, `href=$1${siteBase}/album/`)
     .replace(/target=(['"])_blank\1/g, 'target="_blank" rel="noopener noreferrer"');
 };
 

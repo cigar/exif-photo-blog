@@ -16,6 +16,17 @@ export const rewriteLegacyR2UrlBase = (urlBase: string) => {
   return customBase ?? urlBase;
 };
 
+export const rewriteLegacyR2PhotoUrl = (url: string) => {
+  if (!url) { return url; }
+  const slashIndex = url.lastIndexOf('/');
+  if (slashIndex <= 0) { return url; }
+  const rawBase = url.slice(0, slashIndex);
+  const nextBase = rewriteLegacyR2UrlBase(rawBase);
+  return nextBase === rawBase
+    ? url
+    : `${nextBase}${url.slice(slashIndex)}`;
+};
+
 export const getFileNamePartsFromStorageUrl = (url: string) => {
   const [
     _,

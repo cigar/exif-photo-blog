@@ -28,6 +28,7 @@ import { PhotoColorData } from './color/client';
 import { Place } from '@/place';
 import { isOmSystemCamera }
   from '@/platforms/om-system/recipe';
+import { rewriteLegacyR2PhotoUrl } from '@/platforms/storage/url';
 
 // INFINITE SCROLL: FULL
 export const INFINITE_SCROLL_FULL_INITIAL =
@@ -141,6 +142,7 @@ export const parsePhotoFromDb = (photoDbRaw: PhotoDb): Photo => {
   ) as unknown as PhotoDb;
   return {
     ...photoDb,
+    url: rewriteLegacyR2PhotoUrl(photoDb.url),
     tags: photoDb.tags ?? [],
     focalLengthFormatted:
       photoDb.focalLength
@@ -172,6 +174,7 @@ export const parsePhotoFromDb = (photoDbRaw: PhotoDb): Photo => {
 
 export const parseCachedPhotoDates = (photo: Photo) => ({
   ...photo,
+  url: rewriteLegacyR2PhotoUrl(photo.url),
   exposureCompensationFormatted: formatPhotoExposureCompensation(photo),
   takenAt: new Date(photo.takenAt),
   updatedAt: new Date(photo.updatedAt),

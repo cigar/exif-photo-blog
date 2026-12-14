@@ -1,5 +1,8 @@
 import { makeUrlAbsolute, removeUrlProtocol, shortenUrl } from '@/utility/url';
-import { getFileNamePartsFromStorageUrl } from '@/platforms/storage/url';
+import {
+  getFileNamePartsFromStorageUrl,
+  rewriteLegacyR2PhotoUrl,
+} from '@/platforms/storage/url';
 
 const URL_LONG_1  = 'https://www.example.com/';
 const URL_LONG_2  = 'https://www.example.com';
@@ -53,6 +56,8 @@ describe('URL', () => {
         'img.cigatang.space';
       expect(getFileNamePartsFromStorageUrl(sampleUrl).urlBase)
         .toBe('https://img.cigatang.space');
+      expect(rewriteLegacyR2PhotoUrl(sampleUrl))
+        .toBe('https://img.cigatang.space/photo-CzCQ5cwiH1DhgKl7.jpg');
     } finally {
       if (prevCdn === undefined) {
         delete process.env.NEXT_PUBLIC_CLOUDFLARE_R2_CDN_DOMAIN;

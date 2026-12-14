@@ -87,6 +87,10 @@ const IMAGE_QUALITY =
 
 const nextConfig: NextConfig = {
   images: {
+    // Serve pre-generated Sharp derivatives (-sm/-md/-lg/-xl) directly from
+    // Cloudflare R2 custom CDN (photos-cdn.cigatang.xyz), avoiding redundant
+    // re-encoding and Vercel Image Optimization quota HTTP 402 failures.
+    unoptimized: true,
     imageSizes: [100, 200],
     qualities: [75, IMAGE_QUALITY],
     remotePatterns,

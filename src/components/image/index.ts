@@ -1,8 +1,6 @@
 import { ComponentProps } from 'react';
-import {
-  getNextImageUrlForRequest,
-  NextImageSize,
-} from '@/platforms/next-image';
+import { NextImageSize } from '@/platforms/next-image';
+import { rewriteLegacyR2PhotoUrl } from '@/platforms/storage/url';
 import { resolveOptimizedPhotoUrlForSize } from '@/photo/storage/optimized';
 import type ImageWithFallback from './ImageWithFallback';
 
@@ -42,8 +40,9 @@ export const isImageOrientationMismatched = (
   );
 };
 
-// Stateless props for raw <img> elements hitting /_next/image directly
-// (e.g., PhotoFolder) with imperative DOM fallback to the original photo
+// Stateless props for raw <img> elements serving pre-generated R2 CDN
+// derivatives directly (e.g., PhotoFolder) with imperative DOM fallback
+// to the rewritten original photo URL.
 export const getOptimizedNextImageProps = ({
   imageUrl,
   size,
@@ -53,15 +52,16 @@ export const getOptimizedNextImageProps = ({
   size: NextImageSize
   aspectRatio?: number
 }): Pick<ComponentProps<'img'>, 'ref' | 'src' | 'onLoad' | 'onError'> => {
-  const optimizedUrl = resolveOptimizedPhotoUrlForSize(imageUrl, size);
-  const src = getNextImageUrlForRequest({
-    imageUrl: optimizedUrl ?? imageUrl,
+  const canonicalOriginalUrl = rewriteLegacyR2PhotoUrl(imageUrl);
+  const optimizedUrl = resolveOptimizedPhotoUrlForSize(
+    canonicalOriginalUrl,
     size,
-  });
-  if (!optimizedUrl) {
+  );
+  const src = optimizedUrl ?? canonicalOriginalUrl;
+  if (!optimizedUrl || optimizedUrl === canonicalOriginalUrl) {
     return { src };
   }
-  const fallbackSrc = getNextImageUrlForRequest({ imageUrl, size });
+  const fallbackSrc = canonicalOriginalUrl;
   const applyFallback = (image: HTMLImageElement) => {
     if (image.getAttribute('src') !== fallbackSrc) {
       image.setAttribute('src', fallbackSrc);

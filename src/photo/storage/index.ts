@@ -10,6 +10,7 @@ import {
   uploadFileFromClient,
   ClientUploadOptions,
 } from '@/platforms/storage';
+import { rewriteLegacyR2PhotoUrl } from '@/platforms/storage/url';
 import { Photo } from '..';
 import { fetchBase64ImageFromUrl } from '@/utility/image';
 import {
@@ -95,15 +96,18 @@ const IMAGE_WIDTH_MANIPULATION = 640;
 export const fetchPhotoImageForManipulation = async (
   url: string,
 ): Promise<ArrayBuffer> => {
+  const canonicalUrl = rewriteLegacyR2PhotoUrl(url);
   const optimizedUrl =
-    resolveOptimizedPhotoUrlForSize(url, IMAGE_WIDTH_MANIPULATION);
+    resolveOptimizedPhotoUrlForSize(canonicalUrl, IMAGE_WIDTH_MANIPULATION);
   if (optimizedUrl) {
     const response = await fetch(optimizedUrl).catch(() => undefined);
     if (response?.ok) { return response.arrayBuffer(); }
   }
-  // Fall back to `next/image` for photos without optimized files
+  const directResponse = await fetch(canonicalUrl).catch(() => undefined);
+  if (directResponse?.ok) { return directResponse.arrayBuffer(); }
+  // Fall back to `next/image` only if direct fetch fails
   const nextImageUrl = getOptimizedPhotoUrl({
-    imageUrl: url,
+    imageUrl: canonicalUrl,
     addBypassSecret: IS_PREVIEW,
     size: IMAGE_WIDTH_MANIPULATION,
   });
@@ -155,9 +159,10 @@ export const getDataUrlsForPhotos = async (
 ): Promise<{ id: string, urlData: string }[] | undefined> =>
   Promise.all(photos
     .map(async ({ id, url }) => {
+      const canonicalUrl = rewriteLegacyR2PhotoUrl(url);
       // Check for optimized image first
       const optimizedUrl = await getSignedUrlForUrl(
-        getOptimizedPhotoUrlForSuffix(url, optimizedSuffix),
+        getOptimizedPhotoUrlForSuffix(canonicalUrl, optimizedSuffix),
         'GET',
       );
       const optimizedUrlData = await fetchBase64ImageFromUrl(optimizedUrl);
@@ -165,9 +170,14 @@ export const getDataUrlsForPhotos = async (
       if (optimizedUrlData) {
         return { id, urlData: optimizedUrlData };
       } else {
-        // Fall back on `next/image` if optimized image is not available
+        const directOriginalUrl = await getSignedUrlForUrl(canonicalUrl, 'GET');
+        const directUrlData = await fetchBase64ImageFromUrl(directOriginalUrl);
+        if (directUrlData) {
+          return { id, urlData: directUrlData };
+        }
+        // Fall back on `next/image` if direct original is not available
         const nextImageUrl = getOptimizedPhotoUrl({
-          imageUrl: url,
+          imageUrl: canonicalUrl,
           size: nextImageWidth,
           addBypassSecret,
         });

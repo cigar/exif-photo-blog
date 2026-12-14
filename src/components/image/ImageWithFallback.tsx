@@ -5,6 +5,7 @@ import { BLUR_ENABLED } from '@/app/config';
 import { useAppState } from '@/app/AppState';
 import { clsx }  from 'clsx/lite';
 import Image, { ImageProps } from 'next/image';
+import { rewriteLegacyR2PhotoUrl } from '@/platforms/storage/url';
 import { resolveOptimizedPhotoUrlForSize } from '@/photo/storage/optimized';
 import { isImageOrientationMismatched } from '.';
 import {
@@ -98,8 +99,11 @@ function ImageWithFallbackForSrc({
   const height = Number(props.height);
   const hasDimensions = width > 0 && height > 0;
   const expectedAspectRatio = hasDimensions ? width / height : undefined;
-  const optimizedSrc = !props.sizes && typeof src === 'string'
-    ? resolveOptimizedPhotoUrlForSize(src, width * 2)
+  const canonicalSrc = typeof src === 'string'
+    ? rewriteLegacyR2PhotoUrl(src)
+    : src;
+  const optimizedSrc = !props.sizes && typeof canonicalSrc === 'string'
+    ? resolveOptimizedPhotoUrlForSize(canonicalSrc, width * 2)
     : undefined;
 
   // Fallbacks matching the photo's footprint stay beneath it indefinitely,
@@ -119,7 +123,7 @@ function ImageWithFallbackForSrc({
   const [didFallback, setDidFallback] = useState(false);
 
   const canFallback = Boolean(optimizedSrc) && !didFallback;
-  const activeSrc = canFallback ? optimizedSrc! : src;
+  const activeSrc = canFallback ? optimizedSrc! : canonicalSrc;
 
   // Always fade on first app load, after server-rendered fallbacks
   const [isFirstAppLoad] = useState(!hasLoadedWithAnimations);

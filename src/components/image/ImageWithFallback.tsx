@@ -105,6 +105,12 @@ function ImageWithFallbackForSrc({
   const optimizedSrc = !props.sizes && typeof canonicalSrc === 'string'
     ? resolveOptimizedPhotoUrlForSize(canonicalSrc, width * 2)
     : undefined;
+  // Historical photos uploaded before -xl (2560px) was added have -lg (1080px).
+  // Step down to -lg (~110 KB) before falling back to 15-20 MB originals.
+  const secondaryOptimizedSrc =
+    !props.sizes && typeof canonicalSrc === 'string' && width * 2 > 1080
+      ? resolveOptimizedPhotoUrlForSize(canonicalSrc, 1080)
+      : undefined;
 
   // Fallbacks matching the photo's footprint stay beneath it indefinitely,
   // showing through whenever the photo isn't painted (e.g., when browsers
@@ -118,12 +124,27 @@ function ImageWithFallbackForSrc({
   const [isPainted, setIsPainted] = useState(false);
   const [shouldFade, setShouldFade] = useState(false);
   const [didError, setDidError] = useState(false);
-  // Tracks whether we already retried original src when an optimized
-  // derivative is missing or has mismatched orientation
-  const [didFallback, setDidFallback] = useState(false);
+  // Tracks fallback step when an optimized derivative (-xl -> -lg -> original)
+  // is missing or has mismatched orientation
+  const [fallbackStep, setFallbackStep] = useState(0);
 
-  const canFallback = Boolean(optimizedSrc) && !didFallback;
-  const activeSrc = canFallback ? optimizedSrc! : canonicalSrc;
+  const candidateSrcs = useMemo(() => {
+    const list: (typeof canonicalSrc)[] = [];
+    if (optimizedSrc) { list.push(optimizedSrc); }
+    if (
+      secondaryOptimizedSrc &&
+      secondaryOptimizedSrc !== optimizedSrc
+    ) {
+      list.push(secondaryOptimizedSrc);
+    }
+    list.push(canonicalSrc);
+    return list;
+  }, [optimizedSrc, secondaryOptimizedSrc, canonicalSrc]);
+
+  const clampedStep = Math.min(fallbackStep, candidateSrcs.length - 1);
+  const canFallback = clampedStep < candidateSrcs.length - 1;
+  const didFallback = clampedStep > 0;
+  const activeSrc = candidateSrcs[clampedStep];
 
   // Always fade on first app load, after server-rendered fallbacks
   const [isFirstAppLoad] = useState(!hasLoadedWithAnimations);
@@ -157,7 +178,7 @@ function ImageWithFallbackForSrc({
         canFallback &&
         isImageOrientationMismatched(image, expectedAspectRatio)
       ) {
-        setDidFallback(true);
+        setFallbackStep(step => step + 1);
         return;
       }
       setIsRevealed(true);
@@ -203,7 +224,7 @@ function ImageWithFallbackForSrc({
       canFallback &&
       isImageOrientationMismatched(image, expectedAspectRatio)
     ) {
-      setDidFallback(true);
+      setFallbackStep(step => step + 1);
       return;
     }
     const isQuick =
@@ -253,7 +274,7 @@ function ImageWithFallbackForSrc({
 
   const onError = useCallback(() => {
     if (canFallback) {
-      setDidFallback(true);
+      setFallbackStep(step => step + 1);
     } else {
       setDidError(true);
     }
